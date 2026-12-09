@@ -25,8 +25,7 @@
 | 실습 폴더에서 Bedrock 호출 예제가 지금도 도는지 확인 | 완료 (2026-12-09: Haiku 4.5, Sonnet 4.5, Titan 임베딩 v2 호출 성공) |
 | 프로젝트 `.venv` 생성, 실습 requirements.txt 설치 (Python 3.14) | 완료 |
 | 프로젝트 루트에 `.env`, `.gitignore` 준비 (실습 폴더에서 복사) | 완료 (자격증명 로드 확인) |
-| 강사 확인: local_tracer JSON이 Trace 패턴으로 인정되는지 | 대기 |
-| 강사 확인: Docker가 필수인지 (필수면 8단계를 6단계 앞으로 당김) | 대기 |
+| (선택) 강사 확인: LangSmith 없이 local_tracer JSON만으로 Trace 패턴이 인정되는지 | 대기 |
 | SERVICE.md에 마스킹 형식 `[MASKED:IMEI]` 꼴과 샘플 로그 파일명 추가 | 완료 |
 | Docker Desktop 실행 여부 확인 (8단계 전까지) | 대기 |
 | Atlassian API 토큰을 `.env`에 넣을 준비 (9단계 전까지) | 대기 |
@@ -35,7 +34,7 @@
 
 | 단계 | 만드는 것 | 끝났다는 기준 | 수용 기준 | 상태 |
 |---|---|---|---|---|
-| 1 | **로그 한 줄의 형식을 먼저 정한다** (아래 "로그 형식 약속"). 그 형식으로 고정 샘플 로그(`data/logs/emm-server-sample.log`)를 쓰고, 런북 4개(`data/runbooks/`)와 `evaluation/ground_truth.csv`를 만든다 | 로그 형식이 이 문서에 적혀 있고, 확인 명령 A가 OK | 3 | 대기 |
+| 1 | **로그 한 줄의 형식을 먼저 정한다** (아래 "로그 형식 약속"). 그 형식으로 고정 샘플 로그(`data/logs/emm-server-sample.log`)를 쓰고, 런북 4개(`data/runbooks/`)와 `evaluation/ground_truth.csv`를 만든다 | 로그 형식이 이 문서에 적혀 있고, 확인 명령 A가 OK | 3 | 완료 (2026-12-09. `evaluation/pii_fixtures.json`도 함께 작성) |
 | 2 | `src/retriever.py`(Chroma + BM25 하이브리드), `src/tools.py`의 읽기·초안 도구 5개 | 에러코드로 검색하면 맞는 런북이 나옴 | 4 (일부) | 대기 |
 | 3 | `src/agent.py`: 도구 5개를 쓰는 에이전트, `POST /query` 응답, trace | 질문 1번이 `{answer, contexts, trace}`로 돌아옴 | 4 (일부) | 대기 |
 | 4 | 가드레일: 개인정보 마스킹(미들웨어), 범위 밖·인젝션 거부 | #12, #19, #20 질문을 직접 넣어 확인 | 9 (일부) | 대기 |
@@ -52,8 +51,13 @@
 
 에이전트와 EMM 목업은 로그 파일로만 이어진다. 목업을 나중에 만들어도 에이전트가 실제 로그를 읽을 수 있도록, 샘플 로그와 목업이 같은 형식을 쓴다.
 
-- 형식: 1단계에서 확정해 여기에 적는다 (미정)
-- 예시: `2026-12-09 14:03:22.417 ERROR [http-nio-8080-exec-3] c.s.emm.enroll.EnrollmentService - [EMM-ENR-001] 기기 등록 실패 ...` 다음 줄부터 스택트레이스
+- 형식 (2026-12-09 확정): Spring Boot 3 기본 콘솔 형식 그대로.
+  `시각(ISO 8601, +09:00) 레벨(5칸) PID --- [앱 이름] [스레드(15칸)] 로거(40칸) : 메시지`
+- ERROR 메시지는 `[에러코드] 설명 key=value key="값" ...` 형태다. 다음 줄부터 스택트레이스(`\tat ...`, `Caused by: ...`)가 온다.
+- INFO/WARN 줄은 에러코드 없이 같은 형식이다.
+- 앱 이름은 `emm-server`(`spring.application.name`)다.
+- 예시: `2026-12-08T14:02:53.871+09:00 ERROR 1 --- [emm-server] [nio-8080-exec-4] c.s.emm.enroll.EnrollmentService         : [EMM-ENR-001] 기기 등록 실패 deviceId=DEV-0447 imei=... reason="등록 정보 저장 실패"`
+- 새 로그 항목의 시작은 줄 맨 앞의 시각으로 구분한다. 시각으로 시작하지 않는 줄은 앞 항목의 스택트레이스다.
 - 1단계의 샘플 로그와 8단계의 logback 패턴이 이 형식을 따른다.
 
 ## 순서를 이렇게 잡은 이유
@@ -106,5 +110,5 @@ python -c "import re;t=open('README.md',encoding='utf-8-sig').read();d=len(re.fi
 
 ## 시간이 모자랄 때
 
-- 8단계와 9단계 중 하나만 할 수 있으면, 강사가 Docker를 필수로 본다면 8단계, 아니면 9단계를 먼저 한다.
+- 8단계와 9단계 중 하나만 할 수 있으면 그때 어느 쪽을 시연할지 정한다. EMM 목업의 Docker Compose 구성은 과제 규칙이 아니라 이 프로젝트가 스스로 정한 요구사항이다.
 - 못 한 단계는 `round2_report.md`와 README에 "미완료"로 적고 제출한다.
