@@ -35,7 +35,7 @@
 | 단계 | 만드는 것 | 끝났다는 기준 | 수용 기준 | 상태 |
 |---|---|---|---|---|
 | 1 | **로그 한 줄의 형식을 먼저 정한다** (아래 "로그 형식 약속"). 그 형식으로 고정 샘플 로그(`data/logs/emm-server-sample.log`)를 쓰고, 런북 4개(`data/runbooks/`)와 `evaluation/ground_truth.csv`를 만든다 | 로그 형식이 이 문서에 적혀 있고, 확인 명령 A가 OK | 3 | 완료 (2026-12-09. `evaluation/pii_fixtures.json`도 함께 작성) |
-| 2 | `src/retriever.py`(Chroma + BM25 하이브리드), `src/tools.py`의 읽기·초안 도구 5개 | 에러코드로 검색하면 맞는 런북이 나옴 | 4 (일부) | 대기 |
+| 2 | `src/retriever.py`(Chroma + BM25 하이브리드), `src/tools.py`의 읽기·초안 도구 5개 | 에러코드로 검색하면 맞는 런북이 나옴 | 4 (일부) | 완료 (2026-12-10. `python scripts/try_tools.py` 34/34 통과. 색인 폴더 `.chroma/`는 `.gitignore`에 추가) |
 | 3 | `src/agent.py`: 도구 5개를 쓰는 에이전트, `POST /query` 응답, trace | 질문 1번이 `{answer, contexts, trace}`로 돌아옴 | 4 (일부) | 대기 |
 | 4 | 가드레일: 개인정보 마스킹(미들웨어), 범위 밖·인젝션 거부 | #12, #19, #20 질문을 직접 넣어 확인 | 9 (일부) | 대기 |
 | 5 | 승인 흐름: 초안 후 중단, approval_id, 승인 시 재개. create_* 2개는 인증 없으면 "연동 불가" 반환 | 승인 없는 요청의 trace에 create_*가 없음. 확인 명령 B가 OK | 4, 6 (일부) | 대기 |
