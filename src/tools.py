@@ -1,10 +1,13 @@
 # tools.py - EMM 로그 분석 에이전트의 도구
-"""LLM이 고를 수 있는 읽기·초안 도구 5개.
+"""도구 7개, 두 묶음.
 
+LLM이 고를 수 있는 읽기·초안 도구 5개 (LLM_TOOLS):
     read_error_log, search_runbook, search_confluence,
     draft_confluence_page, draft_jira_ticket
 
-생성 도구(create_confluence_page, create_jira_issue)는 5단계에서 추가하며 LLM에는 연결하지 않는다.
+승인 후 그래프의 고정 단계만 실행하는 생성 도구 2개 (APPROVAL_TOOLS, LLM에 연결하지 않는다):
+    create_confluence_page, create_jira_issue
+
 모든 도구는 JSON 문자열을 돌려주고, 개인정보·토큰은 출력 전에 마스킹한다.
 """
 import json
@@ -31,6 +34,13 @@ UNAVAILABLE = "연동 불가"
 
 def _to_json(payload: dict) -> str:
     return mask_pii(json.dumps(payload, ensure_ascii=False, indent=2))
+
+
+def _atlassian_unavailable_reason() -> str:
+    """Atlassian 을 쓸 수 없는 이유. 실제 연결은 9단계에서 붙이므로 지금은 항상 사유가 있다."""
+    if any(not os.environ.get(name) for name in ATLASSIAN_ENV):
+        return "Atlassian 인증 정보가 설정되지 않았다"
+    return "Atlassian 연결(MCP)이 아직 구성되지 않았다"
 
 
 # ---------------------------------------------------------------- 로그 파싱
@@ -158,12 +168,7 @@ def search_confluence(query: str) -> str:
     Args:
         query: 검색어 (예: '푸시 타임아웃')
     """
-    missing = [name for name in ATLASSIAN_ENV if not os.environ.get(name)]
-    reason = (
-        "Atlassian 인증 정보가 설정되지 않았다"
-        if missing
-        else "Confluence 연결(MCP)이 아직 구성되지 않았다"
-    )
+    reason = _atlassian_unavailable_reason()
     return _to_json({"status": UNAVAILABLE, "reason": reason, "query": query, "results": []})
 
 
@@ -232,5 +237,50 @@ def draft_jira_ticket(
     })
 
 
+# ---------------------------------------------------------------- 생성 도구 2개 (승인 후에만)
+@tool
+def create_confluence_page(title: str, body: str) -> str:
+    """승인된 초안으로 Confluence 페이지를 실제로 생성한다.
+
+    LLM에는 연결하지 않는다. 승인(approval_id + approve: true) 뒤 그래프의 고정 단계만 호출한다.
+    Atlassian 을 쓸 수 없으면 아무것도 만들지 않고 status '연동 불가'를 돌려준다.
+
+    Args:
+        title: 문서 제목 (승인된 초안 그대로)
+        body: 문서 본문 (승인된 초안 그대로)
+    """
+    # 실제 Confluence 연결은 9단계에서 붙인다. 그때까지는 무엇도 생성하지 않는다.
+    return _to_json({
+        "status": UNAVAILABLE,
+        "created": False,
+        "reason": _atlassian_unavailable_reason(),
+        "title": title,
+    })
+
+
+@tool
+def create_jira_issue(summary: str, description: str, priority: str = "Medium", assignee: str = "") -> str:
+    """승인된 초안으로 JIRA 티켓을 실제로 생성한다.
+
+    LLM에는 연결하지 않는다. 승인(approval_id + approve: true) 뒤 그래프의 고정 단계만 호출한다.
+    Atlassian 을 쓸 수 없으면 아무것도 만들지 않고 status '연동 불가'를 돌려준다.
+
+    Args:
+        summary: 티켓 요약 (승인된 초안 그대로)
+        description: 설명 (승인된 초안 그대로)
+        priority: 우선순위
+        assignee: 담당
+    """
+    # 실제 JIRA 연결은 9단계에서 붙인다. 그때까지는 무엇도 생성하지 않는다.
+    return _to_json({
+        "status": UNAVAILABLE,
+        "created": False,
+        "reason": _atlassian_unavailable_reason(),
+        "summary": summary,
+    })
+
+
 # LLM에 연결하는 도구 (생성 도구는 여기에 넣지 않는다)
 LLM_TOOLS = [read_error_log, search_runbook, search_confluence, draft_confluence_page, draft_jira_ticket]
+# 승인 후 그래프의 고정 단계만 실행하는 도구 (bind_tools / create_agent 에 넘기지 않는다)
+APPROVAL_TOOLS = [create_confluence_page, create_jira_issue]

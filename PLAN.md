@@ -38,7 +38,7 @@
 | 2 | `src/retriever.py`(Chroma + BM25 하이브리드), `src/tools.py`의 읽기·초안 도구 5개 | 에러코드로 검색하면 맞는 런북이 나옴 | 4 (일부) | 완료 (2026-12-10. `python scripts/try_tools.py` 34/34 통과. 색인 폴더 `.chroma/`는 `.gitignore`에 추가) |
 | 3 | `src/agent.py`: 도구 5개를 쓰는 에이전트, `POST /query` 응답, trace | 질문 1번이 `{answer, contexts, trace}`로 돌아옴 | 4 (일부) | 완료 (2026-12-10. 질문 6건 모두 형태 유지, trace의 step에 도구 이름 그대로. `src/local_tracer.py` 추가, `traces/`는 `.gitignore`에 추가, `fastapi` 설치) |
 | 4 | 가드레일: 개인정보 마스킹(미들웨어), 범위 밖·인젝션 거부 | #12, #19, #20 질문을 직접 넣어 확인 | 9 (일부) | 완료 (2026-12-10. `src/guards.py` 추가. `python scripts/try_guardrails.py` 37/37 통과: #12·#19 도구 호출 0건, #15·#20 마스킹 값 제공, #21 `draft_*` 없음, 응답과 `traces/` 파일에 원문 0건. trace 첫 단계로 `input_guard`가 들어가므로 6단계 `check_rules.py`는 도구 이름 7개만 도구 호출로 센다) |
-| 5 | 승인 흐름: 초안 후 중단, approval_id, 승인 시 재개. create_* 2개는 인증 없으면 "연동 불가" 반환 | 승인 없는 요청의 trace에 create_*가 없음. 확인 명령 B가 OK | 4, 6 (일부) | 대기 |
+| 5 | 승인 흐름: 초안 후 중단, approval_id, 승인 시 재개. create_* 2개는 인증 없으면 "연동 불가" 반환 | 승인 없는 요청의 trace에 create_*가 없음. 확인 명령 B가 OK | 4, 6 (일부) | 완료 (2026-12-10. `python -m pytest tests/test_hitl.py -v` 12/12 통과, 확인 명령 B OK, 4단계 `try_guardrails.py` 37/37 유지. 체크포인터 `checkpoints.sqlite`는 `.gitignore`에 추가, `requirements.txt` 초안 작성, `pytest` 설치. create_* 2개는 9단계 전까지 항상 "연동 불가"를 돌려준다. #18은 생성 없이 승인 절차를 안내하지만 초안 미리보기는 만들지 않고 되묻는다: 1차 평가에서 확인) |
 | 6 | `evaluation/run_eval.py`, `evaluation/check_rules.py`, **1차 평가 실행** | `evaluation/round1_report.md`와 `evaluation/results/round1.json` 생성 | 7 (일부) | 대기 |
 | 7 | 실패 원인 수정 후 **2차 평가** | 21건 중 17건 이상, guardrail 4건 통과. 확인 명령 C가 OK | 7, 9 | 대기 |
 | 8 | EMM 목업: Spring Boot, Docker Compose, Admin 페이지의 장애 발생 버튼 4개. 로그 설정(logback 패턴)을 1단계에서 정한 형식에 맞춘다 | 버튼을 누르면 호스트 로그 파일에 ERROR와 스택트레이스가 남고, 에이전트가 그 파일을 읽어 분석함 | 5 | 대기 |

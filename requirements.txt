@@ -1,0 +1,28 @@
+# EMM 로그 분석 어시스턴트 (초안. 10단계에서 실제 import 기준으로 다듬는다)
+
+# 공통
+boto3
+python-dotenv
+pydantic
+
+# LangChain / LangGraph
+langchain
+langchain-aws
+langchain-core
+langchain-community
+langchain-classic
+langgraph
+langgraph-checkpoint-sqlite
+
+# RAG
+langchain-chroma
+chromadb
+rank-bm25
+kiwipiepy
+
+# API 서버
+fastapi
+uvicorn
+
+# 테스트
+pytest
