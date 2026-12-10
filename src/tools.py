@@ -17,6 +17,7 @@ from dotenv import load_dotenv
 from langchain_core.tools import tool
 
 from src import retriever
+from src.guards import mask_pii
 
 load_dotenv()
 
@@ -25,25 +26,7 @@ DEFAULT_LOG_PATH = "data/logs/emm-server-sample.log"
 ATLASSIAN_ENV = ("ATLASSIAN_URL", "ATLASSIAN_EMAIL", "ATLASSIAN_API_TOKEN")
 UNAVAILABLE = "연동 불가"
 
-# ---------------------------------------------------------------- 마스킹
-# 실습 day5 masking_middleware.py 의 PII_PATTERNS 방식. 형식은 [MASKED:종류] 로 고정 (seed.yaml).
-# 순서가 중요하다: 토큰(key=value, JWT) -> 이메일 -> IMEI -> 전화번호.
-PII_PATTERNS = [
-    ("TOKEN", r"(?i)(?<=token=)[^\s\"',;]+"),                       # token=..., pushToken=...
-    ("TOKEN", r"eyJ[\w-]+\.[\w-]+\.[\w-]+"),                        # JWT
-    ("TOKEN", r"\bfcm_[A-Za-z0-9_-]{8,}"),                          # 푸시 토큰
-    ("TOKEN", r"(?i)(?<=bearer )[\w.~+/-]+=*"),                     # Authorization 헤더
-    ("EMAIL", r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}"),
-    ("IMEI", r"(?<!\d)\d{15}(?!\d)"),
-    ("PHONE", r"(?<!\d)01[0-9][-\s]?\d{3,4}[-\s]?\d{4}(?!\d)"),
-]
-
-
-def mask_pii(text: str) -> str:
-    """IMEI, 전화번호, 이메일, 토큰 원문을 [MASKED:종류] 로 바꾼다."""
-    for kind, pattern in PII_PATTERNS:
-        text = re.sub(pattern, f"[MASKED:{kind}]", text)
-    return text
+# 마스킹 규칙은 src/guards.py 에 있다 (4단계에서 옮김). 도구 출력에서도 한 번 마스킹한다.
 
 
 def _to_json(payload: dict) -> str:

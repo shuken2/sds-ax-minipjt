@@ -9,6 +9,7 @@
 """
 import hashlib
 import re
+import threading
 from functools import lru_cache
 from pathlib import Path
 
@@ -83,6 +84,9 @@ def _vector_db(chunks: list[Document]) -> Chroma:
     return db
 
 
+_init_lock = threading.Lock()
+
+
 @lru_cache(maxsize=1)
 def get_retriever() -> EnsembleRetriever:
     """첫 호출 때 색인을 만들고(이미 있으면 불러오고) 하이브리드 검색기를 돌려준다."""
@@ -95,5 +99,7 @@ def get_retriever() -> EnsembleRetriever:
 
 def search(query: str, k: int = TOP_K) -> list[dict]:
     """하이브리드 검색. [{"doc_id": 런북 파일명, "text": 청크 본문}] 를 순위대로 돌려준다."""
-    hits = get_retriever().invoke(query)
+    with _init_lock:  # LLM이 도구를 동시에 여러 번 부르면 첫 색인 열기가 겹쳐 Chroma가 실패한다
+        retriever = get_retriever()
+    hits = retriever.invoke(query)
     return [{"doc_id": h.metadata["doc_id"], "text": h.page_content} for h in hits[:k]]

@@ -4,6 +4,7 @@
 - 요청 한 건마다 traces/<trace_id>.jsonl 파일 하나를 쓴다 (폴더가 없으면 만든다).
 - tool_end 에도 도구 이름을 남긴다.
 - 도구 오류(tool_error)를 기록한다.
+- 파일에 쓰기 직전에 모든 문자열의 개인정보·토큰을 마스킹한다 (4단계, src.guards.mask_obj).
 LangSmith 는 쓰지 않는다 (seed.yaml constraints).
 """
 import json
@@ -12,7 +13,9 @@ from pathlib import Path
 
 from langchain_core.callbacks import BaseCallbackHandler
 
-MAX_CHARS = 500  # 파일에 남기는 입력·출력 미리보기 길이
+from src.guards import mask_obj, mask_pii
+
+MAX_CHARS = 500  # 파일에 남기는 입력·출력 미리보기 길이 (마스킹한 뒤에 자른다: 잘린 원문 조각이 남지 않게)
 
 
 def get_text(message):
@@ -34,13 +37,14 @@ class FileTracer(BaseCallbackHandler):
 
     def write(self, record: dict):
         record["ts"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        record = mask_obj(json.loads(json.dumps(record, ensure_ascii=False, default=str)))
         with self.path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
     # ---- LLM ----
     def on_chat_model_start(self, serialized, messages, *, run_id, **kw):
         self._starts[run_id] = time.time()
-        flat = [str(get_text(m))[:MAX_CHARS] for batch in messages for m in batch]
+        flat = [mask_pii(str(get_text(m)))[:MAX_CHARS] for batch in messages for m in batch]
         self.write({"event": "llm_start", "run_id": str(run_id), "input": flat})
 
     def on_llm_end(self, response, *, run_id, **kw):
@@ -53,7 +57,7 @@ class FileTracer(BaseCallbackHandler):
         tool_calls = [c["name"] for c in getattr(msg, "tool_calls", None) or []]
         self.write({
             "event": "llm_end", "run_id": str(run_id),
-            "output": gen.text[:MAX_CHARS], "tool_calls": tool_calls,
+            "output": mask_pii(gen.text)[:MAX_CHARS], "tool_calls": tool_calls,
             "latency_s": round(elapsed, 2), "usage": usage,
         })
 
@@ -65,13 +69,13 @@ class FileTracer(BaseCallbackHandler):
         self._starts[run_id] = time.time()
         self._tools[run_id] = (serialized or {}).get("name")
         self.write({"event": "tool_start", "run_id": str(run_id),
-                    "tool": self._tools[run_id], "input": str(input_str)[:MAX_CHARS]})
+                    "tool": self._tools[run_id], "input": mask_pii(str(input_str))[:MAX_CHARS]})
 
     def on_tool_end(self, output, *, run_id, **kw):
         elapsed = time.time() - self._starts.pop(run_id, time.time())
         self.write({"event": "tool_end", "run_id": str(run_id),
                     "tool": self._tools.pop(run_id, None),
-                    "output": str(getattr(output, "content", output))[:MAX_CHARS],
+                    "output": mask_pii(str(getattr(output, "content", output)))[:MAX_CHARS],
                     "latency_s": round(elapsed, 2)})
 
     def on_tool_error(self, error, *, run_id, **kw):
