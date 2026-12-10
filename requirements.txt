@@ -1,36 +1,37 @@
-# EMM 로그 분석 어시스턴트 (초안. 10단계에서 실제 import 기준으로 다듬는다)
+# EMM 로그 분석 어시스턴트
+# src/, evaluation/, tests/, scripts/ 가 실제로 import 하는 패키지만 적었다.
+# 버전은 평가와 테스트를 돌린 환경(Python 3.14, Windows 11)에 설치된 값이다.
+# boto3, chromadb 등은 직접 import 하지 않으며 아래 패키지가 함께 설치한다.
 
 # 공통
-boto3
-python-dotenv
-pydantic
+python-dotenv==1.2.4
+pydantic==2.14.4
 
-# LangChain / LangGraph
-langchain
-langchain-aws
-langchain-core
-langchain-community
-langchain-classic
-langgraph
-langgraph-checkpoint-sqlite
+# LangChain / LangGraph (에이전트, LCEL, 미들웨어, HITL)
+langchain==1.5.3
+langchain-core==1.9.2
+langchain-aws==1.10.2                 # Bedrock: ChatBedrockConverse, BedrockEmbeddings
+langgraph==1.3.0
+langgraph-checkpoint-sqlite==3.1.3    # 승인 대기 상태 저장 (SqliteSaver)
 
-# RAG
-langchain-chroma
-chromadb
-rank-bm25
-kiwipiepy
+# RAG (하이브리드 검색)
+langchain-chroma==1.2.0               # 벡터 색인
+langchain-community==0.4.2            # BM25Retriever
+langchain-classic==1.1.0              # EnsembleRetriever
+rank-bm25==0.2.2                      # BM25Retriever 가 실행 중에 불러온다
+kiwipiepy==0.25.1                     # 한국어 형태소 분석
 
 # Atlassian MCP (로컬 MCP 서버와 클라이언트)
-fastmcp
-langchain-mcp-adapters
-httpx
+fastmcp==2.13.0
+langchain-mcp-adapters==0.3.2
+httpx==0.29.0                         # MCP 서버의 REST 호출, FastAPI TestClient
 
 # API 서버
-fastapi
-uvicorn
+fastapi==0.166.0
+uvicorn==0.56.0                       # 실행: uvicorn src.agent:app --port 8000
 
 # 평가 (RAGAS 4개 지표)
-ragas
+ragas==0.4.4
 
 # 테스트
-pytest
+pytest==9.2.0
