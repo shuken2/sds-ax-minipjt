@@ -24,5 +24,8 @@ kiwipiepy
 fastapi
 uvicorn
 
+# 평가 (RAGAS 4개 지표)
+ragas
+
 # 테스트
 pytest
