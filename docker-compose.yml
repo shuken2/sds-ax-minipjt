@@ -1,0 +1,12 @@
+# EMM 목업만 띄운다. 에이전트 서버(uvicorn src.agent:app)는 여기 넣지 않고 로컬 프로세스로 실행한다.
+#   docker compose up -d --build
+#   Admin 페이지: http://localhost:8080
+#   로그 파일:    ./logs/emm-server.log  (에이전트는 EMM_LOG_PATH=logs\emm-server.log 로 읽는다)
+services:
+  emm-server:
+    build: ./emm-server
+    container_name: emm-server
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./logs:/app/logs

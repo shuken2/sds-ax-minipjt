@@ -6,3 +6,5 @@ __pycache__/
 traces/
 checkpoints.sqlite*
 .pytest_cache/
+logs/
+emm-server/target/

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  PLAN.md "로그 형식 약속" 과 data/logs/emm-server-sample.log 의 줄 형식에 맞춘다.
+    시각(ISO 8601, +09:00) 레벨(5칸) PID - - - [앱 이름] [스레드(15칸)] 로거(40칸) : 메시지
+  - 시각은 컨테이너 시간대와 무관하게 Asia/Seoul 로 찍는다 (+09:00).
+  - 스택트레이스는 %ex 로 메시지 바로 다음 줄부터 찍는다. Spring 기본값 %wEx 는 앞뒤에 빈 줄을 넣어서 쓰지 않는다.
+-->
+<configuration>
+    <springProperty scope="context" name="APP_NAME" source="spring.application.name" defaultValue="emm-server"/>
+    <property name="EMM_LOG_PATTERN"
+              value="%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX, Asia/Seoul} %5p ${PID:- } --- [${APP_NAME}] [%15.15t] %-40.40logger{39} : %m%n%ex"/>
+    <property name="EMM_LOG_TARGET" value="${EMM_LOG_FILE:-/app/logs/emm-server.log}"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${EMM_LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <!-- /app/logs 는 docker-compose.yml 에서 호스트의 ./logs 로 bind mount 된다 -->
+    <appender name="FILE" class="ch.qos.logback.core.FileAppender">
+        <file>${EMM_LOG_TARGET}</file>
+        <append>true</append>
+        <encoder>
+            <pattern>${EMM_LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="FILE"/>
+    </root>
+</configuration>

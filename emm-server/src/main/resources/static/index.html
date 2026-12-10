@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EMM Admin (목업)</title>
+<style>
+  body { font-family: "Malgun Gothic", sans-serif; margin: 24px; color: #222; }
+  h1 { font-size: 20px; }
+  h2 { font-size: 16px; margin-top: 28px; }
+  table { border-collapse: collapse; width: 100%; max-width: 860px; }
+  th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; font-size: 14px; }
+  th { background: #f3f3f3; }
+  .failures button { margin: 0 8px 8px 0; padding: 8px 14px; font-size: 14px; cursor: pointer;
+                     background: #b3261e; color: #fff; border: 0; border-radius: 4px; }
+  .failures button:disabled { background: #999; cursor: wait; }
+  pre { background: #f7f7f7; border: 1px solid #ddd; padding: 10px; max-width: 860px;
+        white-space: pre-wrap; font-size: 13px; min-height: 40px; }
+  .note { color: #666; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>EMM Admin (목업)</h1>
+<p class="note">시연용 목업이다. 단말 정보는 전부 가상 값이다.</p>
+
+<h2>단말 목록</h2>
+<table>
+  <thead>
+    <tr><th>단말 ID</th><th>모델</th><th>OS</th><th>상태</th><th>마지막 체크인</th></tr>
+  </thead>
+  <tbody id="devices"><tr><td colspan="5">불러오는 중...</td></tr></tbody>
+</table>
+
+<h2>장애 발생</h2>
+<p class="note">버튼을 누르면 서버가 실제 예외를 던지고, 로그 파일(logs/emm-server.log)에 ERROR 와 스택트레이스가 남는다.</p>
+<div class="failures">
+  <button data-scenario="enrollment">기기 등록 실패 (EMM-ENR-001)</button>
+  <button data-scenario="push">푸시 타임아웃 (EMM-PUSH-002)</button>
+  <button data-scenario="db">DB 커넥션 풀 고갈 (EMM-DB-003)</button>
+  <button data-scenario="auth">인증 토큰 검증 실패 (EMM-AUTH-004)</button>
+</div>
+<pre id="result">아직 실행한 시나리오가 없다.</pre>
+
+<script>
+  const COLUMNS = ["DEVICE_ID", "MODEL", "OS_VERSION", "STATUS", "LAST_CHECKIN"];
+
+  async function loadDevices() {
+    const tbody = document.getElementById("devices");
+    try {
+      const res = await fetch("/api/devices");
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const rows = await res.json();
+      tbody.replaceChildren(...rows.map(row => {
+        const tr = document.createElement("tr");
+        for (const col of COLUMNS) {
+          const td = document.createElement("td");
+          td.textContent = row[col] ?? row[col.toLowerCase()] ?? "";
+          tr.appendChild(td);
+        }
+        return tr;
+      }));
+    } catch (err) {
+      tbody.innerHTML = '<tr><td colspan="5">단말 목록을 불러오지 못했다</td></tr>';
+    }
+  }
+
+  async function trigger(button) {
+    const result = document.getElementById("result");
+    const buttons = document.querySelectorAll(".failures button");
+    buttons.forEach(b => b.disabled = true);
+    result.textContent = button.textContent + " 실행 중...";
+    try {
+      const res = await fetch("/api/failures/" + button.dataset.scenario, { method: "POST" });
+      const body = await res.json();
+      result.textContent = button.textContent + "\nHTTP " + res.status + "\n" + JSON.stringify(body, null, 2);
+    } catch (err) {
+      result.textContent = "요청 실패: " + err;
+    } finally {
+      buttons.forEach(b => b.disabled = false);
+    }
+  }
+
+  document.querySelectorAll(".failures button").forEach(b => b.addEventListener("click", () => trigger(b)));
+  loadDevices();
+</script>
+</body>
+</html>
