@@ -20,6 +20,11 @@ chromadb
 rank-bm25
 kiwipiepy
 
+# Atlassian MCP (로컬 MCP 서버와 클라이언트)
+fastmcp
+langchain-mcp-adapters
+httpx
+
 # API 서버
 fastapi
 uvicorn

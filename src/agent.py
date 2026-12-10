@@ -348,8 +348,13 @@ def _created_line(item: dict) -> str:
     title = item["input"].get("title") or item["input"].get("summary", "")
     out = item["output"] if isinstance(item["output"], dict) else {}
     if out.get("created") is True:
-        ref = out.get("url") or out.get("key") or ""
-        return f"- {label} 「{title}」: 생성됨 {ref}".rstrip()
+        # 링크와 티켓 번호는 생성 도구가 Atlassian 응답에서 받은 값만 쓴다. 없으면 적지 않는다
+        if item["step"] == "create_jira_issue":
+            ref = " ".join(p for p in (f"티켓 번호 {out['key']}" if out.get("key") else "", out.get("url", "")) if p)
+        else:
+            ref = out.get("url", "")
+        line = f"- {label} 「{title}」: 생성됨 {ref}".rstrip()
+        return line + (f" ({out['note']})" if out.get("note") else "")
     status = out.get("status", "생성 실패")
     return f"- {label} 「{title}」: {status} (생성되지 않음. {out.get('reason', '사유 미상')})"
 
@@ -398,9 +403,17 @@ def _handle_approval(approval_id: str | None, approve: Any, tracer: FileTracer) 
 
     created = state.get("created", [])
     lines = "\n".join(_created_line(c) for c in created)
-    if any(isinstance(c["output"], dict) and c["output"].get("status") == UNAVAILABLE for c in created):
-        tail = (f"\nAtlassian {UNAVAILABLE} 상태라 실제 페이지와 티켓은 만들어지지 않았습니다. "
-                "페이지 링크와 티켓 번호는 없습니다. 연동을 설정한 뒤 초안을 다시 요청해 주세요.")
+    outs = [c["output"] if isinstance(c["output"], dict) else {} for c in created]
+    made = [o.get("created") is True for o in outs]
+    if any(o.get("status") == UNAVAILABLE for o in outs):
+        if any(made):  # 한쪽만 만들어진 경우: 만들어진 것과 안 된 것을 섞어 말하지 않는다
+            tail = (f"\n일부는 Atlassian {UNAVAILABLE} 상태라 만들어지지 않았습니다. "
+                    "만들어지지 않은 항목의 링크나 번호는 없습니다. 연동을 확인한 뒤 초안을 다시 요청해 주세요.")
+        else:
+            tail = (f"\nAtlassian {UNAVAILABLE} 상태라 실제 페이지와 티켓은 만들어지지 않았습니다. "
+                    "페이지 링크와 티켓 번호는 없습니다. 연동을 설정한 뒤 초안을 다시 요청해 주세요.")
+    elif created and not all(made):
+        tail = "\n생성되지 않은 항목의 링크나 번호는 없습니다. 사유를 확인한 뒤 초안을 다시 요청해 주세요."
     else:
         tail = ""
     return reply("approved", f"승인을 확인했습니다 (approval_id: {aid}). 처리 결과:\n{lines}{tail}", created)

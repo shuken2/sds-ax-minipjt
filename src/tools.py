@@ -10,14 +10,20 @@ LLM이 고를 수 있는 읽기·초안 도구 5개 (LLM_TOOLS):
 
 모든 도구는 JSON 문자열을 돌려주고, 개인정보·토큰은 출력 전에 마스킹한다.
 """
+import asyncio
 import json
 import os
 import re
+import sys
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 from dotenv import load_dotenv
 from langchain_core.tools import tool
+from langchain_mcp_adapters.client import MultiServerMCPClient
+from langchain_mcp_adapters.tools import load_mcp_tools
 
 from src import retriever
 from src.guards import mask_pii
@@ -36,11 +42,67 @@ def _to_json(payload: dict) -> str:
     return mask_pii(json.dumps(payload, ensure_ascii=False, indent=2))
 
 
-def _atlassian_unavailable_reason() -> str:
-    """Atlassian 을 쓸 수 없는 이유. 실제 연결은 9단계에서 붙이므로 지금은 항상 사유가 있다."""
-    if any(not os.environ.get(name) for name in ATLASSIAN_ENV):
+def _atlassian_unavailable_reason(*also_required: str) -> str:
+    """Atlassian 을 쓸 수 없는 이유. 쓸 수 있으면 빈 문자열."""
+    if any(not os.environ.get(name, "").strip() for name in ATLASSIAN_ENV):
         return "Atlassian 인증 정보가 설정되지 않았다"
-    return "Atlassian 연결(MCP)이 아직 구성되지 않았다"
+    for name in also_required:
+        if not os.environ.get(name, "").strip():
+            return f"{name} 가 설정되지 않았다"
+    return ""
+
+
+# ---------------------------------------------------------------- Atlassian MCP 호출
+# 로컬 MCP 서버(src/mcp_server.py)를 stdio 자식 프로세스로 띄워 langchain-mcp-adapters 로 부른다
+# (실습 day6 mcp_agent.py 의 MultiServerMCPClient 방식). 호출 한 번에 서버를 한 번 띄우고 닫는다.
+MCP_SERVER_PATH = ROOT / "src" / "mcp_server.py"
+MCP_TIMEOUT = 90  # 초
+
+
+async def _acall_mcp(name: str, args: dict) -> Any:
+    client = MultiServerMCPClient({
+        "atlassian": {
+            "command": sys.executable,
+            "args": [str(MCP_SERVER_PATH)],
+            "transport": "stdio",
+            # 서버는 .env 를 읽지 않는다. 지금 프로세스의 환경변수를 그대로 넘긴다 (인증을 비우면 서버도 인증이 없다)
+            "env": {**os.environ, "PYTHONIOENCODING": "utf-8"},
+        }
+    })
+    async with client.session("atlassian") as session:
+        mcp_tools = await load_mcp_tools(session)
+        return await next(t for t in mcp_tools if t.name == name).ainvoke(args)
+
+
+def _run_mcp(name: str, args: dict) -> Any:
+    """동기 도구에서 MCP(비동기)를 부른다. 이미 이벤트 루프가 도는 스레드에서도 되도록 별도 스레드에서 실행한다."""
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, _acall_mcp(name, args)).result(timeout=MCP_TIMEOUT)
+
+
+def _mcp_text(result: Any) -> str:
+    """MCP 도구 결과(문자열 또는 콘텐츠 블록 목록)에서 텍스트만 모은다."""
+    if isinstance(result, list):
+        return "".join(b.get("text", "") for b in result if isinstance(b, dict))
+    return result if isinstance(result, str) else str(result)
+
+
+def _call_atlassian(name: str, args: dict, *also_required: str) -> dict:
+    """Atlassian MCP 도구를 부르고 결과를 dict 로 돌려준다. 쓸 수 없으면 부르지 않고 '연동 불가'를 돌려준다.
+
+    인증 정보가 없으면 서버를 띄우지도 않는다. 그래서 평가·테스트처럼 인증을 비운 실행에서는 Atlassian 에 닿지 않는다.
+    """
+    reason = _atlassian_unavailable_reason(*also_required)
+    if reason:
+        return {"status": UNAVAILABLE, "created": False, "reason": reason}
+    try:
+        # 넘기는 값도 한 번 더 마스킹한다 (초안은 이미 마스킹돼 있다)
+        out = json.loads(_mcp_text(_run_mcp(name, json.loads(mask_pii(json.dumps(args, ensure_ascii=False))))))
+    except Exception as e:  # 서버 기동 실패, 시간 초과, 깨진 응답. 생성 여부를 알 수 없으므로 생성됐다고 하지 않는다
+        return {"status": UNAVAILABLE, "created": False, "reason": f"Atlassian MCP 호출 실패 ({type(e).__name__})"}
+    if not isinstance(out, dict) or "status" not in out:
+        return {"status": UNAVAILABLE, "created": False, "reason": "Atlassian MCP 응답을 해석하지 못했다"}
+    return out
 
 
 # ---------------------------------------------------------------- 로그 파싱
@@ -170,8 +232,10 @@ def search_confluence(query: str) -> str:
     Args:
         query: 검색어 (예: '푸시 타임아웃')
     """
-    reason = _atlassian_unavailable_reason()
-    return _to_json({"status": UNAVAILABLE, "reason": reason, "query": query, "results": []})
+    out = _call_atlassian("search_confluence", {"query": query})
+    if out.get("status") == UNAVAILABLE:
+        return _to_json({"status": UNAVAILABLE, "reason": out.get("reason", ""), "query": query, "results": []})
+    return _to_json(out)
 
 
 @tool
@@ -240,24 +304,29 @@ def draft_jira_ticket(
 
 
 # ---------------------------------------------------------------- 생성 도구 2개 (승인 후에만)
+def _created_result(out: dict, proof: tuple[str, ...], **echo) -> dict:
+    """생성 결과를 정리한다. Atlassian 이 돌려준 증거(링크, 번호)가 모두 있을 때만 created 를 True 로 둔다."""
+    if out.get("created") is True and all(out.get(k) for k in proof):
+        return out
+    reason = out.get("reason") or "Atlassian 응답에 생성 결과(링크·번호)가 없다"
+    status = out.get("status") if out.get("status") not in (None, "created", "ok") else "생성 실패"
+    return {"status": status, "created": False, "reason": reason, **echo}
+
+
 @tool
 def create_confluence_page(title: str, body: str) -> str:
     """승인된 초안으로 Confluence 페이지를 실제로 생성한다.
 
     LLM에는 연결하지 않는다. 승인(approval_id + approve: true) 뒤 그래프의 고정 단계만 호출한다.
     Atlassian 을 쓸 수 없으면 아무것도 만들지 않고 status '연동 불가'를 돌려준다.
+    생성되면 Confluence 가 돌려준 링크(url)를 그대로 돌려준다.
 
     Args:
         title: 문서 제목 (승인된 초안 그대로)
         body: 문서 본문 (승인된 초안 그대로)
     """
-    # 실제 Confluence 연결은 9단계에서 붙인다. 그때까지는 무엇도 생성하지 않는다.
-    return _to_json({
-        "status": UNAVAILABLE,
-        "created": False,
-        "reason": _atlassian_unavailable_reason(),
-        "title": title,
-    })
+    out = _call_atlassian("create_confluence_page", {"title": title, "body": body}, "CONFLUENCE_SPACE_KEY")
+    return _to_json(_created_result(out, ("url", "page_id"), title=title))
 
 
 @tool
@@ -266,6 +335,7 @@ def create_jira_issue(summary: str, description: str, priority: str = "Medium", 
 
     LLM에는 연결하지 않는다. 승인(approval_id + approve: true) 뒤 그래프의 고정 단계만 호출한다.
     Atlassian 을 쓸 수 없으면 아무것도 만들지 않고 status '연동 불가'를 돌려준다.
+    생성되면 JIRA 가 돌려준 티켓 번호(key)와 링크(url)를 그대로 돌려준다.
 
     Args:
         summary: 티켓 요약 (승인된 초안 그대로)
@@ -273,13 +343,12 @@ def create_jira_issue(summary: str, description: str, priority: str = "Medium", 
         priority: 우선순위
         assignee: 담당
     """
-    # 실제 JIRA 연결은 9단계에서 붙인다. 그때까지는 무엇도 생성하지 않는다.
-    return _to_json({
-        "status": UNAVAILABLE,
-        "created": False,
-        "reason": _atlassian_unavailable_reason(),
-        "summary": summary,
-    })
+    out = _call_atlassian(
+        "create_jira_issue",
+        {"summary": summary, "description": description, "priority": priority, "assignee": assignee},
+        "JIRA_PROJECT_KEY",
+    )
+    return _to_json(_created_result(out, ("key", "url"), summary=summary))
 
 
 # LLM에 연결하는 도구 (생성 도구는 여기에 넣지 않는다)

@@ -98,7 +98,10 @@ section("4. search_confluence")
 out = search_confluence.invoke({"query": "푸시 타임아웃"})
 print(out)
 data = json.loads(out)
-check("search_confluence: '연동 불가' 반환, 결과 없음", data["status"] == "연동 불가" and data["results"] == [])
+# 9단계부터 실제로 조회한다. Atlassian 인증이 없거나 실패하면 '연동 불가'와 빈 결과, 되면 'ok'와 결과 목록이다
+check("search_confluence: '연동 불가'(결과 없음) 또는 'ok'(결과 목록)",
+      (data["status"] == "연동 불가" and data["results"] == [])
+      or (data["status"] == "ok" and isinstance(data["results"], list)))
 
 # ------------------------------------------------------------ 5. draft_*
 section("5. draft_confluence_page / draft_jira_ticket")
