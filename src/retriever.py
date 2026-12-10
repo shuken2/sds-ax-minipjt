@@ -28,25 +28,37 @@ CHROMA_DIR = ROOT / ".chroma"  # .gitignore 대상
 
 EMBEDDING_MODEL = "amazon.titan-embed-text-v2:0"
 REGION = "us-east-1"
-TOP_K = 4
+TOP_K = 5  # 2차 평가 전 4 -> 5: 런북 하나가 4~5개 청크라 해당 런북의 '조치' 청크가 빠지지 않는다 (1차 #4)
 WEIGHTS = [0.5, 0.5]  # [BM25 비중, 벡터 비중]
 
-ERROR_CODE_RE = re.compile(r"EMM-[A-Z]+-\d{3}")
+# 2차 평가 전 추가: '조치' 절이 따로 떨어져 있으면 검색 순위가 가장 낮았다 (TOP_K 를 6으로 올려도 빠짐).
+# '주의'는 조치 단계 번호를 가리키고 '확인 방법'은 조치 뒤에 하는 일이라 함께 읽어야 하므로 한 청크로 묶는다.
+MERGE_INTO_ACTION = {"확인 방법", "주의"}
+
+ERROR_CODE_RE =re.compile(r"EMM-[A-Z]+-\d{3}")
 
 
 def load_chunks() -> list[Document]:
-    """런북을 '## 절' 단위로 나눈다. 절마다 문서 제목 줄(에러코드 포함)을 앞에 붙인다."""
+    """런북을 '## 절' 단위로 나눈다. 절마다 문서 제목 줄(에러코드 포함)을 앞에 붙인다.
+
+    '확인 방법'과 '주의' 절은 '조치' 절과 한 청크로 묶는다 (MERGE_INTO_ACTION).
+    """
     chunks = []
     for path in sorted(RUNBOOK_DIR.glob("*.md")):
         text = path.read_text(encoding="utf-8")
         head, *sections = re.split(r"\n(?=## )", text)
         title = head.strip().splitlines()[0]
         chunks.append(Document(page_content=head.strip(), metadata={"doc_id": path.name}))
+        action = None  # 이 런북의 '조치' 청크
         for section in sections:
-            chunks.append(Document(
-                page_content=f"{title}\n\n{section.strip()}",
-                metadata={"doc_id": path.name},
-            ))
+            name = section.splitlines()[0].removeprefix("## ").strip()
+            if action is not None and name in MERGE_INTO_ACTION:
+                action.page_content += f"\n\n{section.strip()}"
+                continue
+            doc = Document(page_content=f"{title}\n\n{section.strip()}", metadata={"doc_id": path.name})
+            if name == "조치":
+                action = doc
+            chunks.append(doc)
     return chunks
 
 

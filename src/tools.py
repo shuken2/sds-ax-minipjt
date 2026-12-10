@@ -142,9 +142,11 @@ def search_runbook(query: str) -> str:
 
     에러의 원인, 단계별 조치, 확인 방법의 근거가 필요할 때 사용한다.
     결과의 doc_id 는 런북 파일명이며 답변에서 출처로 인용한다.
+    런북은 절(증상, 원인, 조치, 확인 방법, 주의) 단위로 검색된다. 조치·대응 절차가 필요하면 질의에 '조치'를 넣는다.
+    결과에 '## 조치' 절이 없으면 '<에러코드> 조치' 로 한 번 더 검색한다.
 
     Args:
-        query: 에러코드 또는 증상 (예: 'EMM-DB-003', '푸시 타임아웃 조치')
+        query: 에러코드 또는 증상에 필요한 절 이름을 붙인다 (예: 'EMM-DB-003 조치', '푸시 타임아웃 원인')
     """
     payload = {"query": query, "results": retriever.search(query)}
     known = retriever.known_error_codes()
