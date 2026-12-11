@@ -1,0 +1,176 @@
+<mxfile host="app.diagrams.net" agent="Claude Code" version="24.7.17">
+  <diagram id="emm-logops-arch" name="아키텍처 구성도">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1340" pageHeight="820" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <mxCell id="title" value="EMM 로그 분석 어시스턴트 · 아키텍처 구성도" style="text;html=1;align=left;verticalAlign=middle;fontSize=18;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="10" width="520" height="30" as="geometry" />
+        </mxCell>
+
+        <!-- 사용자와 진입점 -->
+        <mxCell id="user" value="운영·개발 담당자" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="50" y="70" width="36" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="ui" value="&lt;b&gt;브라우저 채팅 UI&lt;/b&gt;&lt;br&gt;http://localhost:8000/&lt;br&gt;질문 입력 · 승인 카드 (승인하고 게시 / 취소)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="160" y="60" width="320" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="api" value="&lt;b&gt;API 직접 호출&lt;/b&gt;&lt;br&gt;PowerShell 등 (채팅 UI 없이 같은 API 사용)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontColor=#333333;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="600" y="60" width="300" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- 에이전트 서버 -->
+        <mxCell id="server" value="AI 에이전트 서버 · FastAPI (uvicorn :8000, 로컬 Python 프로세스) · src/agent.py" style="swimlane;whiteSpace=wrap;html=1;startSize=30;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=13;fontStyle=1;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="120" y="200" width="920" height="400" as="geometry" />
+        </mxCell>
+        <mxCell id="getroot" value="&lt;b&gt;GET /&lt;/b&gt;&lt;br&gt;src/static/chat.html (정적 HTML 한 장)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="server">
+          <mxGeometry x="20" y="45" width="240" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="query" value="&lt;b&gt;POST /query&lt;/b&gt; {question} (+ 선택: approval_id, approve)&lt;br&gt;→ {answer, contexts, trace}" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="server">
+          <mxGeometry x="300" y="45" width="400" height="55" as="geometry" />
+        </mxCell>
+
+        <mxCell id="guard" value="&lt;b&gt;input_guard&lt;/b&gt;&lt;br&gt;범위 밖 · 인젝션 거부" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;" vertex="1" parent="server">
+          <mxGeometry x="20" y="150" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="agent" value="&lt;b&gt;agent (ReAct)&lt;/b&gt;&lt;br&gt;GuardrailMiddleware&lt;br&gt;마스킹 · 오늘 날짜" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" vertex="1" parent="server">
+          <mxGeometry x="200" y="150" width="160" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="analyze" value="&lt;b&gt;analyze (LCEL)&lt;/b&gt;&lt;br&gt;Pydantic 구조화 출력" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" vertex="1" parent="server">
+          <mxGeometry x="400" y="150" width="150" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="approval" value="&lt;b&gt;approval (HITL)&lt;/b&gt;&lt;br&gt;초안이 있으면&lt;br&gt;interrupt() 승인 대기" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="server">
+          <mxGeometry x="590" y="150" width="150" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="create" value="&lt;b&gt;create&lt;/b&gt;&lt;br&gt;approve: true&lt;br&gt;일 때만 실행" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="server">
+          <mxGeometry x="780" y="150" width="120" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="tools5" value="&lt;b&gt;LLM이 고르는 도구 5개&lt;/b&gt;&lt;br&gt;read_error_log&lt;br&gt;search_runbook&lt;br&gt;search_confluence&lt;br&gt;draft_confluence_page (미리보기만)&lt;br&gt;draft_jira_ticket (미리보기만)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;fontSize=12;align=center;" vertex="1" parent="server">
+          <mxGeometry x="150" y="265" width="260" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="ckpt" value="SQLite 체크포인터&lt;br&gt;checkpoints.sqlite" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=8;fillColor=#ffffff;strokeColor=#d79b00;fontSize=11;" vertex="1" parent="server">
+          <mxGeometry x="470" y="260" width="160" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="tracer" value="FileTracer → traces/*.jsonl&lt;br&gt;(응답 trace에도 단계 기록)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#999999;dashed=1;fontSize=11;" vertex="1" parent="server">
+          <mxGeometry x="450" y="335" width="200" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="tools2" value="&lt;b&gt;승인 후에만 실행하는 도구 2개&lt;/b&gt;&lt;br&gt;create_confluence_page&lt;br&gt;create_jira_issue&lt;br&gt;(LLM에는 연결하지 않음)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="server">
+          <mxGeometry x="690" y="275" width="210" height="95" as="geometry" />
+        </mxCell>
+
+        <!-- 외부 구성요소 -->
+        <mxCell id="bedrock" value="&lt;b&gt;AWS Bedrock&lt;/b&gt; (us-east-1)&lt;br&gt;Claude Haiku 4.5 (에이전트)&lt;br&gt;Titan 임베딩 v2 (런북 색인)" style="ellipse;shape=cloud;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1080" y="300" width="240" height="130" as="geometry" />
+        </mxCell>
+
+        <mxCell id="emm" value="&lt;b&gt;EMM 목업&lt;/b&gt;&lt;br&gt;Spring Boot · Docker Compose :8080&lt;br&gt;Admin 페이지 장애 발생 버튼 4개" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontColor=#333333;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="20" y="680" width="230" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="log" value="&lt;b&gt;로그 파일&lt;/b&gt;&lt;br&gt;logs/emm-server.log&lt;br&gt;(기본값: 고정 샘플 로그)" style="shape=document;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#ffffff;strokeColor=#666666;fontSize=12;size=0.2;" vertex="1" parent="1">
+          <mxGeometry x="345" y="675" width="180" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="rag" value="&lt;b&gt;런북 색인 (RAG)&lt;/b&gt;&lt;br&gt;Chroma + BM25&lt;br&gt;data/runbooks/ 4개" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#ffffff;strokeColor=#82b366;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="560" y="670" width="180" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="mcp" value="&lt;b&gt;로컬 MCP 서버&lt;/b&gt;&lt;br&gt;src/mcp_server.py (stdio)&lt;br&gt;개인 API 토큰으로 호출" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="800" y="680" width="200" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="atl" value="&lt;b&gt;Atlassian Cloud&lt;/b&gt;&lt;br&gt;Confluence · JIRA (REST)" style="ellipse;shape=cloud;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1070" y="655" width="240" height="130" as="geometry" />
+        </mxCell>
+
+        <!-- 연결선 -->
+        <mxCell id="e1" style="endArrow=classic;html=1;" edge="1" parent="1" source="user" target="ui">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="화면 로드" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;fontSize=11;exitX=0.25;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="ui" target="getroot">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="질문 / 승인 버튼&lt;br&gt;{approval_id, approve}" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;fontSize=11;exitX=0.75;exitY=1;exitDx=0;exitDy=0;entryX=0.25;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="ui" target="query">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.75;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="api" target="query">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;exitX=0.25;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="query" target="guard">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="520" y="316" />
+              <mxPoint x="210" y="316" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e6" style="endArrow=classic;html=1;" edge="1" parent="1" source="guard" target="agent">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" style="endArrow=classic;html=1;" edge="1" parent="1" source="agent" target="analyze">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" style="endArrow=classic;html=1;fontSize=10;" edge="1" parent="1" source="analyze" target="approval">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" style="endArrow=classic;html=1;fontSize=10;" edge="1" parent="1" source="approval" target="create">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" value="bind_tools" style="endArrow=classic;html=1;fontSize=10;" edge="1" parent="1" source="agent" target="tools5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" value="상태 저장 · 재개" style="endArrow=classic;startArrow=classic;html=1;dashed=1;fontSize=10;" edge="1" parent="1" source="approval" target="ckpt">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" style="endArrow=classic;html=1;" edge="1" parent="1" source="create" target="tools2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e13" value="LLM 호출" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;startArrow=classic;fontSize=10;exitX=0.75;exitY=0;exitDx=0;exitDy=0;entryX=0.07;entryY=0.4;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="agent" target="bedrock">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="440" y="336" />
+              <mxPoint x="1060" y="336" />
+              <mxPoint x="1060" y="352" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e14" value="read_error_log" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;fontSize=10;exitX=0.25;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="tools5" target="log">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e15" value="search_runbook" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;fontSize=10;exitX=0.75;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="tools5" target="rag">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="465" y="630" />
+              <mxPoint x="650" y="630" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e16" value="search_confluence" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;fontSize=10;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=0.25;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="tools5" target="mcp">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="545" y="551" />
+              <mxPoint x="545" y="615" />
+              <mxPoint x="850" y="615" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e17" value="승인 후 생성" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;fontSize=10;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.75;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="tools2" target="mcp">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="915" y="640" />
+              <mxPoint x="950" y="640" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e18" value="REST" style="endArrow=classic;html=1;fontSize=10;" edge="1" parent="1" source="mcp" target="atl">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e19" value="bind mount" style="endArrow=classic;html=1;fontSize=10;" edge="1" parent="1" source="emm" target="log">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="note" value="&lt;b&gt;핵심 규칙&lt;/b&gt;&lt;br&gt;· 채팅 UI는 POST /query만 호출한다 (새 API·새 도구 없음)&lt;br&gt;· create_* 2개는 {approval_id, approve: true}가 온 뒤 고정 단계에서만 실행&lt;br&gt;· IMEI·전화번호·이메일·토큰은 [MASKED:…]로만 나간다" style="shape=note;whiteSpace=wrap;html=1;backgroundOutline=1;size=14;fillColor=#fff2cc;strokeColor=#d6b656;align=left;spacingLeft=8;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="940" y="50" width="380" height="100" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

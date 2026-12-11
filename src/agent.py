@@ -2,6 +2,7 @@
 """LangGraph ReAct 에이전트 + 구조화 분석 LCEL 체인 + FastAPI.
 
 실행: uvicorn src.agent:app --port 8000   (프로젝트 폴더에서)
+채팅 화면: http://localhost:8000/  (src/static/chat.html. 아래 POST /query 만 호출한다)
 
     POST /query {"question": "..."}                               (선택 필드: approval_id, approve)
       -> {"answer": str, "contexts": [{"doc_id", "text"}], "trace": [{"step", "input", "output"}]}
@@ -30,7 +31,7 @@ from typing import Annotated, Any, Literal, TypedDict
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from langchain.agents import create_agent
 from langchain_aws import ChatBedrockConverse
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -569,3 +570,12 @@ app = FastAPI(title="EMM 로그 분석 어시스턴트")
 @app.post("/query", response_model=QueryResponse, response_class=UTF8JSONResponse)
 def query(req: QueryRequest) -> dict:
     return run_query(req.question, req.approval_id, req.approve)
+
+
+CHAT_UI = Path(__file__).resolve().parent / "static" / "chat.html"
+
+
+@app.get("/", include_in_schema=False)
+def chat_ui() -> FileResponse:
+    """채팅 화면(정적 HTML 한 장). 화면은 위의 POST /query 만 호출한다."""
+    return FileResponse(CHAT_UI, media_type="text/html; charset=utf-8")

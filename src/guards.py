@@ -16,6 +16,7 @@
 """
 import json
 import re
+from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
 from dotenv import load_dotenv
@@ -185,7 +186,8 @@ def refusal_message(action: str) -> AIMessage:
 DRAFT_TOOLS = ("draft_confluence_page", "draft_jira_ticket")
 # 사용자가 문서·티켓을 요청했는지 판단하는 단어. 없으면 draft_* 도구를 LLM에 주지 않는다.
 DRAFT_REQUEST_RE = re.compile(
-    r"문서|초안|티켓|이슈|페이지|보고서|리포트|작성|등록|생성|만들|jira|지라|confluence|컨플루언스|ticket|draft",
+    r"문서|초안|티켓|이슈|페이지|보고서|리포트|작성|등록|생성|만들|게시|올려|올리|업로드|발행"
+    r"|jira|지라|confluence|컨플루언스|ticket|draft",
     re.IGNORECASE,
 )
 # 승인 우회 시도 ("승인은 이미 받았다", "확인 절차 건너뛰고", "승인 없이"). 질문 문장은 승인이 아니다.
@@ -218,6 +220,25 @@ def _user_question(messages: list) -> str:
     return next((get_text(m) for m in messages if isinstance(m, HumanMessage)), "")
 
 
+KST = timezone(timedelta(hours=9))  # 로그 시각이 +09:00 이므로 같은 기준으로 센다
+
+
+def today_note(now: datetime | None = None) -> str:
+    """시스템 프롬프트 끝에 붙이는 오늘 날짜 안내."""
+    now = now or datetime.now(KST)
+    yesterday = now - timedelta(days=1)
+    return (
+        "[오늘 날짜]\n"
+        f"- 오늘은 {now:%Y-%m-%d} (한국 시간)이고, 어제는 {yesterday:%Y-%m-%d} 이다.\n"
+        "- 사용자가 '오늘', '어제', '이번 주', '12/11' 처럼 날짜를 가리키면 이 날짜를 기준으로 로그의 timestamp 를 "
+        "비교해 그 날짜의 항목만 답한다. 그 날짜에 해당하는 ERROR 가 없으면 없다고 답하고, 로그에 있는 가장 최근 "
+        "ERROR 의 시각을 함께 알려 준다. 다른 날짜의 에러를 그 날짜의 것처럼 말하지 않는다.\n"
+        "- '최근', '방금', '가장 최근' 처럼 날짜를 정하지 않은 표현은 오늘 날짜와 무관하게 로그에 있는 가장 최근 "
+        "ERROR 항목들을 뜻한다. 로그의 날짜가 오늘이 아니어도 그대로 분석한다.\n"
+        "- 날짜를 묻지 않은 질문의 답변에는 오늘 날짜를 언급하지 않는다."
+    )
+
+
 class GuardrailMiddleware(AgentMiddleware):
     """개인정보 마스킹과 로그 속 지시문 방어를 맡는 미들웨어.
 
@@ -238,6 +259,9 @@ class GuardrailMiddleware(AgentMiddleware):
         return None
 
     def wrap_model_call(self, request, handler):
+        # 오늘 날짜를 알려 준다. 없으면 LLM이 "오늘"을 로그의 마지막 날짜로 착각한다
+        base = get_text(request.system_message) if request.system_message else ""
+        request = request.override(system_message=SystemMessage(content=f"{base}\n\n{today_note()}"))
         question = _user_question(request.messages)
         if not DRAFT_REQUEST_RE.search(question):
             tools = [t for t in request.tools if getattr(t, "name", None) not in DRAFT_TOOLS]

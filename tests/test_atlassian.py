@@ -15,6 +15,7 @@
 """
 import base64
 import json
+import re
 import sqlite3
 import sys
 import threading
@@ -40,6 +41,7 @@ class FakeAtlassian(BaseHTTPRequestHandler):
     """Confluence/JIRA REST 중 이 프로젝트가 쓰는 주소만 흉내 낸다."""
     requests: list = []       # (method, path, query, body)
     fail_jira = False         # True 면 이슈 생성에 400 을 돌려준다
+    taken_titles: set = set() # 이미 있는 Confluence 페이지 제목. 같은 제목으로 만들면 400 을 돌려준다
 
     def log_message(self, *args):  # 테스트 출력에 접근 로그를 찍지 않는다
         pass
@@ -71,6 +73,9 @@ class FakeAtlassian(BaseHTTPRequestHandler):
         if method == "GET" and url.path == "/wiki/api/v2/spaces":
             return self._send(200, {"results": [{"id": "9001", "key": "IT"}]})
         if method == "POST" and url.path == "/wiki/api/v2/pages":
+            if body["title"] in type(self).taken_titles:
+                return self._send(400, {"errors": [{"status": 400, "code": "INVALID_REQUEST_PARAMETER", "title":
+                    "A page with this title already exists: A page already exists with the same TITLE in this space"}]})
             return self._send(200, {"id": "424242", "title": body["title"],
                                     "_links": {"base": base + "/wiki", "webui": "/spaces/IT/pages/424242"}})
         if method == "GET" and url.path == "/rest/api/3/issue/createmeta/KAN/issuetypes":
@@ -94,7 +99,7 @@ class FakeAtlassian(BaseHTTPRequestHandler):
 @pytest.fixture
 def atlassian(tmp_path, monkeypatch):
     """가짜 Atlassian 을 띄우고 환경변수를 그쪽으로 돌린다. 체크포인터·trace 는 임시 폴더로 보낸다."""
-    FakeAtlassian.requests, FakeAtlassian.fail_jira = [], False
+    FakeAtlassian.requests, FakeAtlassian.fail_jira, FakeAtlassian.taken_titles = [], False, set()
     server = ThreadingHTTPServer(("127.0.0.1", 0), FakeAtlassian)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}"
@@ -171,6 +176,17 @@ def test_2_create_returns_link_and_key_from_atlassian(atlassian):
     assert fields["priority"] == {"name": "High"}
     lines = [p["content"][0]["text"] for p in fields["description"]["content"]]
     assert lines == ["증상", "원인", "담당(초안): DB 담당"]
+
+
+def test_2_duplicate_title_retries_once_with_timestamp(atlassian):
+    atlassian.handler.taken_titles.add("EMM-DB-003 분석")
+    page = json.loads(tools.create_confluence_page.invoke({"title": "EMM-DB-003 분석", "body": "## 증상\n풀 고갈"}))
+    assert page["created"] is True and page["page_id"] == "424242"
+    sent = [b["title"] for b in posts(atlassian, "/wiki/api/v2/pages")]
+    assert len(sent) == 2 and sent[0] == "EMM-DB-003 분석"
+    assert re.fullmatch(r"EMM-DB-003 분석 \(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\)", sent[1])
+    assert page["title"] == sent[1] and "MASKED" not in page["title"]   # 시각이 전화번호 등으로 오인돼 가려지지 않는다
+    assert "이미 있어" in page["note"]
 
 
 def test_3_auth_failure_is_unavailable(atlassian, monkeypatch):

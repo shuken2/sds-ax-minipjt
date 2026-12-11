@@ -19,6 +19,7 @@ import html
 import json
 import os
 import re
+from datetime import datetime, timedelta, timezone
 
 import httpx
 from fastmcp import FastMCP
@@ -182,13 +183,23 @@ def create_confluence_page(title: str, body: str) -> str:
             spaces = found.json().get("results", [])
             if not spaces:
                 return _failed(f"Confluence 스페이스 '{space}' 를 찾지 못했다", title=title)
-            try:
-                resp = client.post("/wiki/api/v2/pages", json={
+            def post(page_title: str) -> httpx.Response:
+                return client.post("/wiki/api/v2/pages", json={
                     "spaceId": spaces[0]["id"],
                     "status": "current",
-                    "title": title,
+                    "title": page_title,
                     "body": {"representation": "storage", "value": _to_storage(body)},
                 })
+
+            note = ""
+            try:
+                resp = post(title)
+                if resp.status_code == 400 and "already exists" in _error_text(resp).lower():
+                    # Confluence 는 한 스페이스에 같은 제목을 두 개 둘 수 없다. 제목 뒤에 시각을 붙여 한 번만 다시 시도한다
+                    stamp = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M:%S")
+                    note = f"같은 제목의 페이지가 이미 있어 제목 뒤에 시각을 붙였다. 원래 제목: {title}"
+                    title = f"{title} ({stamp})"
+                    resp = post(title)
             except httpx.TimeoutException:
                 return _failed("응답 시간 초과. 페이지가 생성됐는지는 Confluence 에서 직접 확인해야 한다", title=title)
     except httpx.HTTPError as e:
@@ -205,7 +216,8 @@ def create_confluence_page(title: str, body: str) -> str:
         return _failed("Confluence 응답에 페이지 ID 나 링크가 없다. 생성 여부를 Confluence 에서 확인해야 한다", title=title)
     wiki_base = links.get("base") or _base_url() + "/wiki"
     return _json({"status": "created", "created": True, "page_id": page_id,
-                  "title": data.get("title", title), "space": space, "url": wiki_base + links["webui"]})
+                  "title": data.get("title", title), "space": space, "url": wiki_base + links["webui"],
+                  **({"note": note} if note else {})})
 
 
 # ---------------------------------------------------------------- JIRA
